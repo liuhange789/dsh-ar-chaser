@@ -1,6 +1,6 @@
 {
   "name": "dsh-ar-chaser",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "导入应收明细，每天早上告诉你今天该催谁、怎么催。账龄自动分级，话术自动生成。不替代你的财务系统，只补上「没人好意思开口催」的那一环。 Import receivables and get a daily who-to-chase list with ready-to-send WeChat, SMS and email copy.",
   "keywords": [
     "dsh",
