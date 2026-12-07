@@ -1,0 +1,53 @@
+{
+  "name": "dsh-ar-chaser",
+  "version": "0.1.0",
+  "description": "导入应收明细，每天早上告诉你今天该催谁、怎么催。账龄自动分级，话术自动生成。不替代你的财务系统，只补上「没人好意思开口催」的那一环。 Import receivables and get a daily who-to-chase list with ready-to-send WeChat, SMS and email copy.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "accounts-receivable",
+    "collections",
+    "cash-flow",
+    "应收",
+    "催收",
+    "回款",
+    "现金流",
+    "账龄"
+  ],
+  "author": "liuhange",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liuhange789/dsh-ar-chaser.git"
+  },
+  "homepage": "https://github.com/liuhange789/dsh-ar-chaser#readme",
+  "bugs": {
+    "url": "https://github.com/liuhange789/dsh-ar-chaser/issues"
+  }
+}
