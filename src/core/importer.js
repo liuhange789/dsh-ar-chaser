@@ -1,7 +1,18 @@
 import { readFile, stat } from 'node:fs/promises'
-import { parseCsv, pickAlias, rowsToObjects } from './csv.js'
+import { normalizeHeader, parseCsv, pickAlias, rowsToObjects } from './csv.js'
 import { parseMoney } from './money.js'
 import { resolveUserPath } from './paths.js'
+
+/** Decode a CSV buffer: UTF-8 first, then GBK (Excel on Chinese Windows). */
+function decodeText(buffer) {
+  const utf8 = buffer.toString('utf8')
+  if (!utf8.includes('\uFFFD')) return utf8
+  try {
+    return new TextDecoder('gbk').decode(buffer)
+  } catch {
+    return utf8
+  }
+}
 
 const ALIASES = {
   customer: ['客户', '客户名称', '公司', '公司名称', 'customer', 'client', '往来单位'],
@@ -55,12 +66,25 @@ export function parseRecordsFromText(text) {
   const rows = parseCsv(source)
   if (rows.length === 0) return []
   const objects = rowsToObjects(rows)
-  const hasHeader = objects.length > 0 && (
-    pickAlias(objects[0], ALIASES.customer) ||
-    pickAlias(objects[0], ALIASES.amount) ||
-    pickAlias(objects[0], ALIASES.dueDate)
-  )
-  if (hasHeader) {
+  const headerCells = rows[0].map((cell) => String(cell).trim())
+  const headerSet = new Set(headerCells.map(normalizeHeader))
+  const looksLikeHeader = [ALIASES.customer, ALIASES.amount, ALIASES.dueDate, ALIASES.invoiceNo, ALIASES.contact]
+    .some((aliases) => aliases.some((alias) => headerSet.has(normalizeHeader(alias))))
+  if (looksLikeHeader) {
+    if (rows.length < 2) {
+      throw new Error(`CSV 只有表头（${headerCells.join('、')}），没有数据行。请至少填一行应收。`)
+    }
+    const missing = [
+      ['客户', ALIASES.customer],
+      ['金额', ALIASES.amount],
+      ['到期日', ALIASES.dueDate],
+    ].filter(([, aliases]) => !pickAlias(objects[0], aliases)).map(([label]) => label)
+    if (missing.length) {
+      throw new Error(
+        `CSV 缺少必要列：${missing.join('、')}。当前表头：${headerCells.join('、')}。`
+          + '需要的列名可以是：客户/客户名称、金额/应收金额、到期日/付款到期日。',
+      )
+    }
     return objects.map((object) => ({
       customer: pickAlias(object, ALIASES.customer),
       amount: parseMoney(pickAlias(object, ALIASES.amount)),
@@ -76,17 +100,31 @@ export function parseRecordsFromText(text) {
 }
 
 export async function readImportSource(source, baseDir = process.cwd()) {
-  const text = String(source ?? '').trim()
+  let text = String(source ?? '').trim()
   if (!text) throw new Error('没有提供应收数据。请传 CSV 文件路径，或用「客户|金额|到期日|单号」格式手工录入。')
+  // Strip quotes pasted by Windows "copy as path" and trailing whitespace.
+  if (/^["'].*["']$/.test(text)) text = text.slice(1, -1).trim()
   const candidate = resolveUserPath(text, baseDir)
+  // Inline CSV contains commas and slashes (收/支, 2026/11/20), so only treat a
+  // single-line, comma-free value as a path.
+  const looksLikePath = /^[A-Za-z]:[\\/]/.test(text)
+    || /^~?[\\/]/.test(text)
+    || (!/[\r\n]/.test(text) && !text.includes(',') && (/[\\]/.test(text) || /\.(csv|tsv|txt)$/i.test(text)))
+  let info = null
   try {
-    const info = await stat(candidate)
+    info = await stat(candidate)
+  } catch (error) {
+    if (looksLikePath) {
+      const detail = error && error.code === 'ENOENT' ? '文件不存在' : `无法读取文件（${error?.code ?? '未知错误'}）`
+      throw new Error(`${detail}：${candidate}\n请检查路径是否写错，或直接把数据粘贴进来（客户|金额|到期日|单号）。`)
+    }
+  }
+  if (info) {
+    if (info.isDirectory()) throw new Error(`这是一个文件夹，不是 CSV 文件：${candidate}`)
     if (info.isFile()) {
-      const content = await readFile(candidate, 'utf8')
+      const content = decodeText(await readFile(candidate))
       return { records: parseRecordsFromText(content), sourceType: 'csv', file: candidate }
     }
-  } catch {
-    // Not a file; treat as inline text.
   }
   return { records: parseRecordsFromText(text), sourceType: 'inline', file: null }
 }
